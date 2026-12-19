@@ -240,13 +240,13 @@ function render() {
       return `
         <tr>
           <td class="col-id">${escapeHtml(song.id)}</td>
-          <td>${escapeHtml(song.artist)}</td>
-          <td>${escapeHtml(song.title)}</td>
-          <td>${escapeHtml(song.genre)}</td>
-          <td>${escapeHtml(song.vocal_type)}</td>
-          <td>${escapeHtml(song.language)}</td>
-          <td><div class="tags-cell">${tagsHtml}</div></td>
+          <td class="col-artist">${escapeHtml(song.artist)}</td>
+          <td class="col-title">${escapeHtml(song.title)}</td>
           <td class="col-price">${escapeHtml(song.price)}</td>
+          <td class="col-genre">${escapeHtml(song.genre)}</td>
+          <td class="col-vocal">${escapeHtml(song.vocal_type)}</td>
+          <td class="col-lang">${escapeHtml(song.language)}</td>
+          <td class="col-tags"><div class="tags-cell">${tagsHtml}</div></td>
         </tr>
       `;
     })
