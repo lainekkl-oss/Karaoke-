@@ -3,6 +3,7 @@
 // или опубликована через Файл -> Поделиться -> Опубликовать в интернете -> CSV)
 const CSV_URL = "https://docs.google.com/spreadsheets/d/12HBui-FLucIcnGDAeeKshuiRGL804qLdi2fKcrb0Q-M/export?format=csv";
 const PAGE_SIZE = 100;
+const DEFAULT_PRICE = "100 ₽";
 
 const state = {
   songs: [],
@@ -22,7 +23,17 @@ const els = {
   statusBar: document.getElementById("statusBar"),
   catalogBody: document.getElementById("catalogBody"),
   loadMoreBtn: document.getElementById("loadMoreBtn"),
+  toggleRulesBtn: document.getElementById("toggleRulesBtn"),
+  rulesPanel: document.getElementById("rulesPanel"),
 };
+
+if (els.toggleRulesBtn && els.rulesPanel) {
+  els.toggleRulesBtn.addEventListener("click", () => {
+    const isOpen = !els.rulesPanel.hidden;
+    els.rulesPanel.hidden = isOpen;
+    els.toggleRulesBtn.setAttribute("aria-expanded", String(!isOpen));
+  });
+}
 
 function normalize(str = "") {
   return String(str)
@@ -96,6 +107,13 @@ function parseCSV(text) {
   return rows;
 }
 
+function formatPrice(raw) {
+  const val = String(raw || "").trim();
+  if (!val) return DEFAULT_PRICE;
+  if (/^\d+([.,]\d+)?$/.test(val)) return `${val} ₽`;
+  return val;
+}
+
 function rowsToSongs(rows) {
   if (!rows.length) return [];
   const headers = rows[0].map((h) => h.trim().toLowerCase());
@@ -106,6 +124,8 @@ function rowsToSongs(rows) {
     const title = r[idx("title")] || "";
     const tags = r[idx("tags")] || "";
     const aliases = r[idx("search_aliases")] || "";
+    const priceIdx = idx("price");
+    const rawPrice = priceIdx >= 0 ? r[priceIdx] : "";
 
     const normArtist = normalize(artist);
     const normTitle = normalize(title);
@@ -119,6 +139,7 @@ function rowsToSongs(rows) {
       vocal_type: r[idx("vocal_type")] || "",
       language: r[idx("language")] || "",
       tags,
+      price: formatPrice(rawPrice),
       normArtist,
       normTitle,
       normCombined,
@@ -183,49 +204,38 @@ function escapeHtml(str) {
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 function render() {
   const q = normalize(state.query);
-  const qTokens = q ? q.split(" ") : [];
+  const qTokens = q ? q.split(" ").filter(Boolean) : [];
 
-  const matched = [];
-  for (const song of state.songs) {
-    if (state.genre && song.genre !== state.genre) continue;
-    if (state.vocal && song.vocal_type !== state.vocal) continue;
-    if (state.language && song.language !== state.language) continue;
-
-    const score = scoreSong(song, q, qTokens);
-    if (score < 0) continue;
-    matched.push({ song, score });
-  }
+  const filtered = state.songs
+    .filter((s) => (!state.genre || s.genre === state.genre))
+    .filter((s) => (!state.vocal || s.vocal_type === state.vocal))
+    .filter((s) => (!state.language || s.language === state.language))
+    .map((s) => ({ song: s, score: scoreSong(s, q, qTokens) }))
+    .filter((item) => item.score >= 0);
 
   if (q) {
-    matched.sort(
-      (a, b) => b.score - a.score || a.song.artist.localeCompare(b.song.artist, "ru")
-    );
+    filtered.sort((a, b) => b.score - a.score || a.song.artist.localeCompare(b.song.artist, "ru"));
   }
 
-  const total = matched.length;
-  const visible = matched.slice(0, state.limit);
+  const total = filtered.length;
+  const slice = filtered.slice(0, state.limit);
 
-  els.statusBar.textContent = `Показано ${visible.length} из ${total} найденных (всего в базе: ${state.songs.length})`;
-
-  if (!visible.length) {
-    els.catalogBody.innerHTML = `<tr><td colspan="7" class="subtitle">Ничего не найдено. Измените запрос или фильтры.</td></tr>`;
-    els.loadMoreBtn.hidden = true;
-    return;
-  }
-
-  els.catalogBody.innerHTML = visible
+  els.catalogBody.innerHTML = slice
     .map(({ song }) => {
       const tagsHtml = song.tags
-        .split(",")
-        .map((t) => t.trim())
-        .filter(Boolean)
-        .map((t) => `<span class="tag-chip">${escapeHtml(t)}</span>`)
-        .join("");
+        ? song.tags
+            .split(",")
+            .map((t) => t.trim())
+            .filter(Boolean)
+            .map((t) => `<span class="tag-chip">${escapeHtml(t)}</span>`)
+            .join("")
+        : "";
 
       return `
         <tr>
@@ -236,61 +246,79 @@ function render() {
           <td>${escapeHtml(song.vocal_type)}</td>
           <td>${escapeHtml(song.language)}</td>
           <td><div class="tags-cell">${tagsHtml}</div></td>
+          <td class="col-price">${escapeHtml(song.price)}</td>
         </tr>
       `;
     })
     .join("");
 
-  els.loadMoreBtn.hidden = visible.length >= total;
+  if (!state.songs.length) {
+    els.statusBar.textContent = "Каталог пока пуст. Добавьте песни в Google Таблицу.";
+  } else if (!total) {
+    els.statusBar.textContent = "Ничего не найдено. Попробуйте изменить запрос или фильтры.";
+  } else {
+    els.statusBar.textContent = `Найдено: ${total} из ${state.songs.length} песен`;
+  }
+
+  els.loadMoreBtn.hidden = total <= state.limit;
 }
 
-async function init() {
-  const resetAndRender = () => {
-    state.limit = PAGE_SIZE;
-    render();
-  };
-
+function bindEvents() {
+  let timer;
   els.searchInput.addEventListener("input", (e) => {
-    state.query = e.target.value;
-    resetAndRender();
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      state.query = e.target.value;
+      state.limit = PAGE_SIZE;
+      render();
+    }, 150);
   });
 
   els.clearBtn.addEventListener("click", () => {
+    els.searchInput.value = "";
+    els.genreFilter.value = "";
+    els.vocalFilter.value = "";
+    els.languageFilter.value = "";
     state.query = "";
     state.genre = "";
     state.vocal = "";
     state.language = "";
     state.limit = PAGE_SIZE;
-    els.searchInput.value = "";
-    els.genreFilter.value = "";
-    els.vocalFilter.value = "";
-    els.languageFilter.value = "";
     render();
   });
 
   els.genreFilter.addEventListener("change", (e) => {
     state.genre = e.target.value;
-    resetAndRender();
+    state.limit = PAGE_SIZE;
+    render();
   });
+
   els.vocalFilter.addEventListener("change", (e) => {
     state.vocal = e.target.value;
-    resetAndRender();
+    state.limit = PAGE_SIZE;
+    render();
   });
+
   els.languageFilter.addEventListener("change", (e) => {
     state.language = e.target.value;
-    resetAndRender();
+    state.limit = PAGE_SIZE;
+    render();
   });
 
   els.loadMoreBtn.addEventListener("click", () => {
     state.limit += PAGE_SIZE;
     render();
   });
+}
 
+async function init() {
+  bindEvents();
   try {
-    const res = await fetch(CSV_URL, { cache: "no-store" });
+    const res = await fetch(CSV_URL);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const csvText = await res.text();
-    state.songs = rowsToSongs(parseCSV(csvText));
+    const rows = parseCSV(csvText);
+    state.songs = rowsToSongs(rows);
 
     fillSelect(els.genreFilter, state.songs.map((s) => s.genre), "Все жанры");
     fillSelect(els.vocalFilter, state.songs.map((s) => s.vocal_type), "Любой вокал");
@@ -298,7 +326,8 @@ async function init() {
 
     render();
   } catch (err) {
-    els.statusBar.textContent = `Не удалось загрузить таблицу: ${err.message}`;
+    console.error(err);
+    els.statusBar.textContent = "Ошибка загрузки каталога. Проверьте доступ к Google Таблице.";
   }
 }
 
