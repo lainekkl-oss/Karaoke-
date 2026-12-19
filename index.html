@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>АМСТЕРДАМ — Каталог караоке</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="header">
+    <div class="container header-inner">
+      <img src="logo.png" alt="АМСТЕРДАМ" class="brand-logo" />
+      <div>
+        <h1>Каталог песен</h1>
+        <p class="subtitle">Поиск по исполнителю, названию, тегам и опечаткам</p>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="controls" aria-label="Поиск и фильтры">
+      <div class="search-wrap">
+        <input
+          id="searchInput"
+          type="search"
+          placeholder="Например: кино, queen, намб, 90-е..."
+          autocomplete="off"
+        />
+        <button id="clearBtn" type="button" class="btn-secondary">Сбросить</button>
+      </div>
+
+      <div class="filters">
+        <select id="genreFilter" aria-label="Жанр">
+          <option value="">Все жанры</option>
+        </select>
+
+        <select id="vocalFilter" aria-label="Тип вокала">
+          <option value="">Любой вокал</option>
+        </select>
+
+        <select id="languageFilter" aria-label="Язык">
+          <option value="">Все языки</option>
+        </select>
+      </div>
+
+      <div id="statusBar" class="status-bar">Загрузка каталога...</div>
+    </section>
+
+    <div class="table-wrap">
+      <table class="catalog-table">
+        <thead>
+          <tr>
+            <th>№</th>
+            <th>Исполнитель</th>
+            <th>Название</th>
+            <th>Жанр</th>
+            <th>Вокал</th>
+            <th>Язык</th>
+            <th>Теги</th>
+          </tr>
+        </thead>
+        <tbody id="catalogBody"></tbody>
+      </table>
+    </div>
+
+    <div class="load-more-wrap">
+      <button id="loadMoreBtn" type="button" class="btn-secondary" hidden>Показать ещё</button>
+    </div>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
